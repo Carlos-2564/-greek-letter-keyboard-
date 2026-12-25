@@ -2,6 +2,16 @@
 
 一个 Windows 小工具。打开后会显示一个置顶的希腊字母键盘。先点一下聊天框或其他输入框，再点键盘上的字母，希腊字母就会输入到光标所在的位置。点击键盘时不会抢走原来输入框的焦点。
 
+## 下载
+
+Windows 用户可以直接下载打包好的程序，无需安装 Python：
+
+- 最新版本：[Releases 页面](https://github.com/Carlos-2564/-greek-letter-keyboard-/releases/latest)
+- 直接下载程序：[greek-letter-keyboard.exe](https://github.com/Carlos-2564/-greek-letter-keyboard-/releases/latest/download/greek-letter-keyboard.exe)
+- 完整压缩包：[greek-letter-keyboard-v1.0.0.zip](https://github.com/Carlos-2564/-greek-letter-keyboard-/releases/download/v1.0.0/greek-letter-keyboard-v1.0.0.zip)
+
+下载后双击 `greek-letter-keyboard.exe` 即可打开。压缩包里的程序文件名是 `希腊字母键盘.exe`。
+
 ## 使用方法
 
 1. 双击 `希腊字母键盘.exe` 打开软件。
