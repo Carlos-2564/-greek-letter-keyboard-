@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""希腊字母键盘：置顶小窗口，点击字母后把字符输入到刚才正在使用的输入框。"""
+"""希腊字母数学键盘：置顶小窗口，点击字母或数学符号后把字符输入到刚才正在使用的输入框。"""
 
 import ctypes
 from ctypes import wintypes
 import os
 import sys
 import tkinter as tk
+
+APP_NAME = "希腊字母数学键盘"
 
 
 def _resource_path(name):
@@ -22,7 +24,9 @@ kernel32.CreateMutexW.restype = wintypes.HANDLE
 _mutex = kernel32.CreateMutexW(None, False, "Local\\GreekLetterKeyboard_Carlos")
 if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
     # 已在运行：把已有窗口提到前面
-    hwnd = user32.FindWindowW(None, "希腊字母键盘")
+    hwnd = user32.FindWindowW(None, APP_NAME)
+    if not hwnd:
+        hwnd = user32.FindWindowW(None, "希腊字母键盘")
     if hwnd:
         user32.ShowWindow(hwnd, 9)  # SW_RESTORE
         user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
@@ -150,6 +154,38 @@ UPPER = [
 LOWER_TONOS = ["ά", "έ", "ή", "ί", "ό", "ύ", "ώ", "ϊ", "ϋ", "ΐ", "ΰ"]
 UPPER_TONOS = ["Ά", "Έ", "Ή", "Ί", "Ό", "Ύ", "Ώ", "Ϊ", "Ϋ"]
 
+# 数学符号分页。每个元素是要输入的文字；"lim" 这类按键会一次输入多个字符。
+MATH_PAGES = [
+    ("运算", [
+        "+", "−", "×", "÷", "±", "∓", "·", "∗", "%",
+        "‰", "!", ":", "∷", "°", "′", "″", "½", "⅓",
+        "⅔", "¼", "¾", "⅕", "⅛", "(", ")", "[", "]",
+        "{", "}", "|", "‖", "⟨", "⟩", "⌈", "⌉", "⌊",
+        "⌋", "√", "∛", "∜", "²", "³", "ⁿ", "₀", "₁",
+        "₂", "ₙ",
+    ]),
+    ("关系", [
+        "=", "≠", "≈", "≡", "≢", "∼", "≃", "≅", "∝",
+        "<", ">", "≤", "≥", "≪", "≫", "≮", "≯", "≰",
+        "≱", "→", "←", "↔", "↑", "↓", "⇒", "⇐", "⇔",
+        "↦", "∴", "∵", "∠", "∟", "⊥", "∥", "∦", "△",
+        "≌", "□",
+    ]),
+    ("微积分", [
+        "∫", "∬", "∭", "∮", "∯", "∰", "∑", "∏", "∐",
+        "∂", "∇", "∞", "∆", "′", "″", "lim", "dx",
+        "dy", "→", "←", "↑", "↓", "±", "∓", "·",
+        "∘", "√", "∛", "²", "³", "ⁿ", "ε", "δ", "ℏ",
+        "ℓ", "…",
+    ]),
+    ("集合逻辑", [
+        "∈", "∉", "∋", "⊂", "⊆", "⊄", "⊃", "⊇", "⊅",
+        "∪", "∩", "∅", "∁", "∀", "∃", "∄", "¬", "∧",
+        "∨", "⊕", "⊗", "⊙", "⊤", "⊥", "⊢", "⊨", "ℕ",
+        "ℤ", "ℚ", "ℝ", "ℂ", "∖", "△", "×", "⊻", "∎",
+    ]),
+]
+
 BG = "#1e2430"
 PANEL = "#1e2430"
 KEY = "#2f3a4d"
@@ -159,12 +195,16 @@ ACCENT = "#3d6df0"
 ACCENT_HOVER = "#5680f5"
 MUTED = "#9aa6b8"
 BAR = "#171c26"
+TAB = "#252d3c"
+TAB_HOVER = "#334057"
+
+COLS = 9
 
 
 class GreekKeyboard:
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("希腊字母键盘")
+        self.root.title(APP_NAME)
         self.root.configure(bg=BG)
         self.root.resizable(False, False)
         self.root.attributes("-topmost", True)
@@ -183,6 +223,9 @@ class GreekKeyboard:
         self.our_hwnd = None
         self.letter_buttons = []
         self.tonos_buttons = []
+        self.page = 0
+        self.tab_buttons = []
+        self.math_frames = []
 
         self._build()
         self.root.update_idletasks()
@@ -196,7 +239,7 @@ class GreekKeyboard:
         bar.pack(fill="x")
 
         title = tk.Label(
-            bar, text="希腊字母键盘", bg=BAR, fg=KEY_FG,
+            bar, text=APP_NAME, bg=BAR, fg=KEY_FG,
             font=("Microsoft YaHei UI", 11, "bold"), padx=12, pady=8,
         )
         title.pack(side="left")
@@ -216,23 +259,52 @@ class GreekKeyboard:
 
         hint = tk.Label(
             self.root,
-            text="先点一下聊天框，再点下面的字母，字母会输入到光标处",
+            text="先点一下聊天框，再点下面的字母或符号，就会输入到光标处",
             bg=BG, fg=MUTED, font=("Microsoft YaHei UI", 9),
             anchor="w", padx=12, pady=6,
         )
         hint.pack(fill="x")
 
-        self.grid = tk.Frame(self.root, bg=BG, padx=10)
+        tabs = tk.Frame(self.root, bg=BG, padx=10)
+        tabs.pack(fill="x", pady=(0, 4))
+        names = ["希腊字母"] + [name for name, _ in MATH_PAGES]
+        for i, name in enumerate(names):
+            tab = tk.Label(
+                tabs, text=name, bg=TAB, fg=KEY_FG,
+                font=("Microsoft YaHei UI", 9), cursor="hand2",
+                padx=8, pady=4,
+            )
+            tab.pack(side="left", padx=2)
+            tab.bind("<Button-1>", lambda e, idx=i: self._show_page(idx))
+            tab.bind("<Enter>", lambda e, b=tab, idx=i: b.configure(bg=KEY_HOVER if self.page != idx else ACCENT_HOVER))
+            tab.bind("<Leave>", lambda e, b=tab, idx=i: self._paint_tab(b, idx))
+            self.tab_buttons.append(tab)
+
+        self.body = tk.Frame(self.root, bg=BG)
+        self.body.pack()
+
+        self.greek_page = tk.Frame(self.body, bg=BG)
+        self.grid = tk.Frame(self.greek_page, bg=BG, padx=10)
         self.grid.pack()
 
         # 25 个字母，每行 9 个
         for i in range(25):
             btn = self._make_key(self.grid, LOWER[i], lambda idx=i: self._type_letter(idx))
-            r, c = divmod(i, 9)
+            r, c = divmod(i, COLS)
             btn.grid(row=r, column=c, padx=3, pady=3, sticky="nsew")
             self.letter_buttons.append(btn)
 
-        self.tonos_frame = tk.Frame(self.root, bg=BG, padx=10)
+        self.tonos_frame = tk.Frame(self.greek_page, bg=BG, padx=10)
+
+        for name, symbols in MATH_PAGES:
+            frame = tk.Frame(self.body, bg=BG, padx=10)
+            for i, sym in enumerate(symbols):
+                btn = self._make_key(frame, sym, lambda s=sym: self._emit(s))
+                if len(sym) > 1:
+                    btn.configure(font=("Segoe UI", 12))
+                r, c = divmod(i, COLS)
+                btn.grid(row=r, column=c, padx=3, pady=3, sticky="nsew")
+            self.math_frames.append(frame)
 
         controls = tk.Frame(self.root, bg=BG, padx=10, pady=8)
         controls.pack(fill="x")
@@ -253,10 +325,45 @@ class GreekKeyboard:
         enter = self._make_action(controls, "回车", lambda: self._emit_vk(0x0D), width=8)
         enter.pack(side="left", padx=3)
 
+        self._show_page(0)
+
+    def _paint_tab(self, btn, idx):
+        if self.page == idx:
+            btn.configure(bg=ACCENT, fg="white")
+        else:
+            btn.configure(bg=TAB, fg=KEY_FG)
+
+    def _show_page(self, idx):
+        self.page = idx
+        self.greek_page.pack_forget()
+        for frame in self.math_frames:
+            frame.pack_forget()
+        if idx == 0:
+            self.greek_page.pack()
+            self.case_btn.pack(side="left", padx=3, before=self.controls.winfo_children()[2])
+            self.tonos_btn.pack(side="left", padx=3, before=self.controls.winfo_children()[2])
+        else:
+            self.math_frames[idx - 1].pack()
+            self.case_btn.pack_forget()
+            self.tonos_btn.pack_forget()
+        for i, tab in enumerate(self.tab_buttons):
+            self._paint_tab(tab, i)
+        self.root.update_idletasks()
+        self._place_bottom_right_if_offscreen()
+
+    def _place_bottom_right_if_offscreen(self):
+        # 切换分页后窗口高度会变，若底部超出屏幕就往上挪
+        self.root.update_idletasks()
+        h = self.root.winfo_height()
+        y = self.root.winfo_y()
+        sh = self.root.winfo_screenheight()
+        if y + h > sh - 90:
+            self.root.geometry(f"+{self.root.winfo_x()}+{max(10, sh - h - 90)}")
+
     def _make_key(self, parent, text, command):
         btn = tk.Label(
             parent, text=text, bg=KEY, fg=KEY_FG,
-            font=("Segoe UI", 18), width=3, height=1,
+            font=("Segoe UI Symbol", 16), width=3, height=1,
             cursor="hand2", padx=4, pady=4,
         )
         btn.bind("<Button-1>", lambda e: command())
@@ -361,16 +468,17 @@ class GreekKeyboard:
                         self.tonos_frame, LOWER_TONOS[i],
                         lambda idx=i: self._type_tonos(idx),
                     )
-                    r, c = divmod(i, 9)
+                    r, c = divmod(i, COLS)
                     btn.grid(row=r, column=c, padx=3, pady=3)
                     self.tonos_buttons.append(btn)
-            self.tonos_frame.pack(before=self.controls, pady=(2, 0))
+            self.tonos_frame.pack(pady=(2, 0))
             self.tonos_btn.configure(text="收起声调")
             self._refresh_tonos()
         else:
             self.tonos_frame.pack_forget()
             self.tonos_btn.configure(text="声调")
         self.root.update_idletasks()
+        self._place_bottom_right_if_offscreen()
 
     def _start_drag(self, event):
         self._drag_x = event.x_root - self.root.winfo_x()
